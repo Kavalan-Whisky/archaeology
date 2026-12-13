@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>考古挖掘模擬 Archaeology</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#1c1410;color:#fde68a}
+header{padding:10px 14px;background:linear-gradient(180deg,#3b2a1a,#1c1410)}h1{margin:0;font-size:1.35rem}.sub{color:#d6b48c;font-size:.85rem;margin-top:2px}
+main{max-width:980px;margin:0 auto;padding:10px}
+.hud{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.card{background:#2a1e13;border:1px solid #6b4f2a;border-radius:10px;padding:8px;font-size:.85rem}.big{font-size:1.25rem;font-weight:700;color:#fff7e6}
+.layout{display:grid;grid-template-columns:1fr;gap:12px}@media(min-width:760px){.layout{grid-template-columns:1.5fr 1fr}}
+#grid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
+.cell{aspect-ratio:1;border-radius:8px;border:1px solid #00000055;color:#fff7e6;font-size:1.05rem;cursor:pointer;padding:2px;line-height:1.15}
+.cell small{display:block;font-size:.58rem;opacity:.9}.cell.sel{outline:3px solid #fbbf24}.cell:disabled{opacity:.55;cursor:default}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}button{background:#4a3520;color:#fde68a;border:1px solid #92693a;border-radius:10px;padding:11px 13px;font-size:.98rem;cursor:pointer}button.on{background:#92400e;color:#fff}button:disabled{opacity:.45}
+input{background:#2a1e13;color:#fde68a;border:1px solid #92693a;border-radius:8px;padding:10px}
+.panel{background:#241a10;border:1px solid #6b4f2a;border-radius:12px;padding:12px;margin-bottom:12px}.panel h2{margin:0 0 8px;font-size:1.05rem}
+.layer{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:6px;margin:3px 0;color:#fff7e6;font-size:.82rem}
+#log{background:#170f08;border:1px solid #6b4f2a;border-radius:10px;padding:10px;min-height:70px;font-size:.9rem;white-space:pre-line;color:#fde68a}
+.art{border-top:1px dashed #6b4f2a;padding:7px 0;font-size:.9rem}.art button{padding:6px 9px;font-size:.85rem;margin:3px 3px 0 0}
+#puzzle{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:300px}.slot{aspect-ratio:1;border:2px dashed #92693a;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;background:#170f08;cursor:pointer}.slot.ok{border-color:#22c55e;background:#14532d}
+.pieces{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.piece{font-size:1.4rem;padding:8px 12px}.piece.sel{outline:3px solid #fbbf24}.piece.used{opacity:.35}
+footer{max-width:980px;margin:14px auto;padding:12px;color:#b89b78;font-size:.8rem;line-height:1.6}
+</style>
+</head>
+<body>
+<header><h1>⛏️ 考古挖掘模擬</h1><div class="sub">依地層學逐層挖掘：越深越古老。用刷子慢工細活、用鏟子快速但易損壞文物；記錄脈絡、送實驗室定年、拼回破碎陶器，充實博物館收藏。</div></header>
+<main>
+<div class="hud">
+<div class="card">預算<div class="big" id="h-budget">$0</div></div>
+<div class="card">挖掘季剩餘<div class="big" id="h-days">0 天</div></div>
+<div class="card">得分<div class="big" id="h-score">0</div></div>
+<div class="card">博物館收藏<div class="big" id="h-museum">0 件</div></div>
+<div class="card">狀態<div class="big" id="h-status" style="font-size:1rem">挖掘中</div></div>
+</div>
+<div class="controls" role="group" aria-label="工具選擇">
+<button id="tool-brush" class="on">🖌️ 刷子（慢・低損壞）</button>
+<button id="tool-trowel">🔪 抹刀（中速）</button>
+<button id="tool-shovel">⛏️ 鏟子（快・高損壞）</button>
+</div>
+<div class="layout">
+<section>
+<div id="grid" aria-label="挖掘網格"></div>
+<p style="color:#d6b48c;font-size:.88rem">點格子挖掘目前地層。文物露出後，先「📝 記錄脈絡」（地層＋位置）再收取可得脈絡加分；直接收取會遺失脈絡資訊。破碎陶器收取後到右側拼圖修復。</p>
+<div class="controls">
+<label>種子 <input id="seed" type="number" value="2026" style="width:110px"></label>
+<button id="b-start">▶ 新挖掘季</button><button id="b-end">🏛️ 結束本季</button>
+</div>
+<div id="log" aria-live="polite"></div>
+</section>
+<aside>
+<div class="panel"><h2>🪨 地層剖面（越深越古老）</h2><div id="layers"></div></div>
+<div class="panel"><h2>🏺 露出／待處理文物</h2><div id="exposed">尚無露出文物。</div></div>
+<div class="panel"><h2>🧩 陶器修復拼圖</h2><div id="puzzle-info">收取破碎陶器後在此拼回。</div>
+<div id="puzzle"></div><div class="pieces" id="pieces"></div></div>
+<div class="panel"><h2>🏛️ 博物館目錄</h2><div id="museum">收藏尚空。</div></div>
+</aside>
+</div>
+</main>
+<footer>免責聲明：本網站為教育用途的互動模擬遊戲，地層年代、定年誤差與文物價值皆為簡化／程序生成的虛構內容，不構成考古專業指導。真實遺址挖掘須依法申請並由專業考古人員執行，請勿私自挖掘。</footer>
+<script>
+(function(){
+'use strict';
+var COLS=8,ROWS=6;
+var LAYERS=[
+ {id:'topsoil',name:'表土層',depthCm:'0–20cm',ageMin:0,ageMax:80,era:'現代',color:'#5b8c3e'},
+ {id:'modern',name:'近代層',depthCm:'20–50cm',ageMin:100,ageMax:400,era:'近代',color:'#8a6d3b'},
+ {id:'medieval',name:'中古層',depthCm:'50–90cm',ageMin:600,ageMax:1200,era:'中古',color:'#a16207'},
+ {id:'ancient',name:'古代層',depthCm:'90–140cm',ageMin:1800,ageMax:3000,era:'古代',color:'#92400e'},
+ {id:'prehistoric',name:'史前層',depthCm:'140–200cm',ageMin:4500,ageMax:8000,era:'史前',color:'#7c2d12'},
+ {id:'bedrock',name:'基岩層',depthCm:'200cm+',ageMin:12000,ageMax:20000,era:'舊石器時代',color:'#44403c'}];
+var TOOLS={
+ brush:{name:'刷子',progress:0.34,damageChance:0.02,cost:30,days:0.5},
+ trowel:{name:'抹刀',progress:0.6,damageChance:0.12,cost:45,days:0.35},
+ shovel:{name:'鏟子',progress:1.0,damageChance:0.38,cost:60,days:0.2}};
+var KINDS=[
+ {kind:'pottery',icon:'🏺',name:'陶器',material:'陶土',base:120},
+ {kind:'coin',icon:'🪙',name:'古錢幣',material:'銅',base:160},
+ {kind:'jade',icon:'🟢',name:'玉器',material:'玉石',base:320},
+ {kind:'bronze',icon:'🔔',name:'青銅器',material:'青銅',base:380},
+ {kind:'bone',icon:'🦴',name:'骨器',material:'獸骨',base:90},
+ {kind:'tool',icon:'🪓',name:'石器',material:'燧石',base:110},
+ {kind:'glass',icon:'🔮',name:'琉璃珠',material:'琉璃',base:200}];
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function generateSite(seed){
+ var rng=mulberry32(seed>>>0),artifacts=[],used={};
+ var count=16;
+ for(var i=0;i<count;i++){
+   var cell,layer,tries=0;
+   do{cell=Math.floor(rng()*COLS*ROWS);layer=Math.floor(Math.pow(rng(),0.8)*LAYERS.length);tries++;}
+   while(used[cell+':'+layer]&&tries<50);
+   used[cell+':'+layer]=true;
+   var k=KINDS[Math.floor(rng()*KINDS.length)],L=LAYERS[layer];
+   var trueAge=Math.round(L.ageMin+rng()*(L.ageMax-L.ageMin));
+   artifacts.push({id:'a'+i,cell:cell,layer:layer,kind:k.kind,icon:k.icon,
+     name:L.era+k.name,material:k.material,era:L.era,trueAge:trueAge,
+     value:Math.round(k.base*(1+layer*0.55)*(0.7+rng()*0.9)),
+     broken:k.kind==='pottery',damage:0,exposed:false,recorded:false,collected:false,dated:null});
+ }
+ return artifacts;
+}
+var S=null,selectedPiece=null;
+function reset(opts){
+ opts=opts||{};var seed=(opts.seed!=null?opts.seed:2026)>>>0;
+ S={seed:seed,rng:mulberry32((seed^0x9e3779b9)>>>0),tool:'brush',status:'digging',
+   budget:opts.budget!=null?opts.budget:3000,days:opts.days!=null?opts.days:30,
+   cells:[],artifacts:generateSite(seed),museum:[],puzzle:null,puzzleBonus:0,
+   log:['挖掘季開始：預算 $'+(opts.budget!=null?opts.budget:3000)+'，共 '+(opts.days!=null?opts.days:30)+' 天。']};
+ for(var i=0;i<COLS*ROWS;i++)S.cells.push({layer:0,progress:0});
+ selectedPiece=null;render();return S;
+}
+function cellLabel(i){return String.fromCharCode(65+(i%COLS))+(Math.floor(i/COLS)+1);}
+function spend(cost,days){
+ S.budget-=cost;S.days=Math.round((S.days-days)*100)/100;
+ if(S.status==='digging'&&(S.budget<=0||S.days<=0))endSeason(S.budget<=0?'預算耗盡':'挖掘季天數用完');
+}
+function endSeason(reason){
+ if(!S||S.status!=='digging')return S;
+ S.status='ended';S.endReason=reason||'主動結束本季';
+ S.log.push('🏛️ 本季結束（'+S.endReason+'）。最終得分 '+computeScore()+'，博物館收藏 '+S.museum.length+' 件。');
+ render();return S;
+}
+function artifactValue(a){
+ var v=a.value*(1-a.damage*0.6);            // damage destroys value
+ if(a.recorded)v*=1.3;                       // context recording bonus
+ if(a.dated)v*=1.15;                         // dated pieces worth more to museum
+ return Math.round(v);
+}
+function computeScore(){
+ if(!S)return 0;
+ return S.museum.reduce(function(s,a){return s+artifactValue(a);},0)+S.puzzleBonus;
+}
+function dig(cellIdx,tool){
+ if(!S||S.status!=='digging')return null;
+ tool=tool||S.tool;var T=TOOLS[tool];if(!T)return null;
+ var cell=S.cells[cellIdx];if(!cell)return null;
+ if(cell.layer>=LAYERS.length){S.log.push(cellLabel(cellIdx)+' 已挖到基岩底部。');render();return null;}
+ var layerIdx=cell.layer;
+ cell.progress+=T.progress;
+ var result={cell:cellIdx,layer:layerIdx,tool:tool,damaged:[],exposed:[]};
+ // artifacts in this cell+layer risk damage from the tool
+ S.artifacts.forEach(function(a){
+   if(a.cell===cellIdx&&a.layer===layerIdx&&!a.collected&&!a.exposed){
+     if(S.rng()<T.damageChance){a.damage=Math.min(1,a.damage+0.5);result.damaged.push(a.id);
+       S.log.push('💥 '+T.name+' 損壞了 '+cellLabel(cellIdx)+' 的文物（損壞度 '+Math.round(a.damage*100)+'%）！');}
+   }
+ });
+ if(cell.progress>=1){
+   cell.progress=0;cell.layer++;
+   S.artifacts.forEach(function(a){
+     if(a.cell===cellIdx&&a.layer===layerIdx&&!a.collected&&!a.exposed){
+       a.exposed=true;result.exposed.push(a.id);
+       S.log.push(a.icon+' 在 '+cellLabel(cellIdx)+'「'+LAYERS[layerIdx].name+'」露出 '+a.name+'（'+a.material+'）'+(a.broken?'，已破碎成片':'')+'。先記錄脈絡再收取！');
+     }
+   });
+   if(!result.exposed.length)S.log.push('⛏️ '+cellLabel(cellIdx)+' 挖完「'+LAYERS[layerIdx].name+'」，無文物。');
+ }else{
+   S.log.push(T.name+' 清理 '+cellLabel(cellIdx)+'「'+LAYERS[layerIdx].name+'」…進度 '+Math.round(cell.progress*100)+'%');
+ }
+ spend(T.cost,T.days);render();return result;
+}
+function findArt(id){return S.artifacts.filter(function(a){return a.id===id;})[0]||null;}
+function recordContext(id){
+ if(!S||S.status!=='digging')return false;var a=findArt(id);
+ if(!a||!a.exposed||a.collected||a.recorded)return false;
+ a.recorded=true;a.context={cell:cellLabel(a.cell),layer:LAYERS[a.layer].name,depthCm:LAYERS[a.layer].depthCm};
+ S.log.push('📝 已記錄 '+a.name+' 脈絡：'+a.context.cell+'・'+a.context.layer+'（'+a.context.depthCm+'），價值 +30%。');
+ spend(20,0.25);render();return true;
+}
+function collectArtifact(id){
+ if(!S||S.status!=='digging')return null;var a=findArt(id);
+ if(!a||!a.exposed||a.collected)return null;
+ a.collected=true;S.museum.push(a);
+ if(!a.recorded)S.log.push('⚠️ 未記錄脈絡就收取 '+a.name+'，遺失地層資訊（無脈絡加分）。');
+ else S.log.push('🏛️ '+a.name+' 入藏博物館，估值 '+artifactValue(a)+' 分。');
+ if(a.broken&&!S.puzzle)startPuzzle(a);
+ spend(10,0.1);render();return a;
+}
+function dateArtifact(id){
+ if(!S||S.status!=='digging')return null;var a=findArt(id);
+ if(!a||!a.collected)return null;
+ if(S.budget<150){S.log.push('預算不足，無法送放射性碳定年（需 $150）。');render();return null;}
+ var err=(S.rng()*2-1)*0.08;                       // ±8% measurement error
+ var estimate=Math.max(0,Math.round(a.trueAge*(1+err)));
+ var margin=Math.max(15,Math.round(estimate*0.1));
+ a.dated={estimate:estimate,low:Math.max(0,estimate-margin),high:estimate+margin,method:'放射性碳定年（模擬）'};
+ S.log.push('🔬 '+a.name+' 定年：約 '+estimate+' 年前（誤差範圍 '+a.dated.low+'–'+a.dated.high+' 年）。');
+ spend(150,1);render();return a.dated;
+}
+// ---- pottery reconstruction puzzle ----
+var PIECE_ICONS=['🏺','🌿','〰️','☀️','🐟','⭐','🌙','🔶','🧩'];
+function startPuzzle(artifact){
+ var rng=mulberry32((S.seed^0x51ab)>>>0),order=[0,1,2,3,4,5,6,7,8];
+ for(var i=order.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=order[i];order[i]=order[j];order[j]=t;}
+ S.puzzle={artifactId:artifact.id,pieces:order.map(function(slot){return{piece:slot,icon:PIECE_ICONS[slot],placedAt:null};}),
+   slots:[null,null,null,null,null,null,null,null,null],complete:false};
+ S.log.push('🧩 破碎陶器送修復室：把 9 塊碎片放回正確位置。');
+ return S.puzzle;
+}
+function placePiece(piece,slot){
+ if(!S||!S.puzzle||S.puzzle.complete)return false;
+ var p=S.puzzle.pieces.filter(function(x){return x.piece===piece;})[0];
+ if(!p||slot<0||slot>8)return false;
+ if(p.placedAt!=null)S.puzzle.slots[p.placedAt]=null;
+ var occupant=S.puzzle.slots[slot];
+ if(occupant!=null){var o=S.puzzle.pieces.filter(function(x){return x.piece===occupant;})[0];if(o)o.placedAt=null;}
+ p.placedAt=slot;S.puzzle.slots[slot]=piece;
+ if(reconstructionComplete()&&!S.puzzle.complete){
+   S.puzzle.complete=true;S.puzzleBonus+=250;
+   S.log.push('🎉 陶器修復完成！修復獎勵 +250 分。');
+ }
+ render();return true;
+}
+function reconstructionComplete(){
+ if(!S||!S.puzzle)return false;
+ return S.puzzle.slots.every(function(piece,slot){return piece===slot;});
+}
+function damageChance(tool){return TOOLS[tool]?TOOLS[tool].damageChance:null;}
+function simulateDamage(tool,trials,seed){
+ var rng=mulberry32((seed==null?1:seed)>>>0),hits=0,p=damageChance(tool);
+ for(var i=0;i<trials;i++)if(rng()<p)hits++;
+ return hits;
+}
+// ---------- rendering ----------
+function el(id){return document.getElementById(id);}
+function render(){
+ if(!S)return;
+ el('h-budget').textContent='$'+Math.max(0,Math.round(S.budget));
+ el('h-days').textContent=Math.max(0,S.days)+' 天';
+ el('h-score').textContent=computeScore();
+ el('h-museum').textContent=S.museum.length+' 件';
+ el('h-status').textContent=S.status==='digging'?'挖掘中':'本季結束'+(S.endReason?'（'+S.endReason+'）':'');
+ ['brush','trowel','shovel'].forEach(function(t){el('tool-'+t).classList.toggle('on',S.tool===t);});
+ var grid=el('grid');grid.innerHTML='';
+ S.cells.forEach(function(cell,i){
+   var b=document.createElement('button');b.className='cell';b.type='button';
+   var exposed=S.artifacts.some(function(a){return a.cell===i&&a.exposed&&!a.collected;});
+   if(cell.layer>=LAYERS.length){b.style.background='#292524';b.innerHTML='🪨<small>'+cellLabel(i)+' 基岩底</small>';b.disabled=true;}
+   else{var L=LAYERS[cell.layer];b.style.background=L.color;
+     b.innerHTML=(exposed?'🏺':'')+cellLabel(i)+'<small>'+L.name+(cell.progress?' '+Math.round(cell.progress*100)+'%':'')+'</small>';}
+   b.disabled=b.disabled||S.status!=='digging';
+   b.addEventListener('click',function(){dig(i);});
+   grid.appendChild(b);
+ });
+ el('layers').innerHTML=LAYERS.map(function(L,i){
+   return '<div class="layer" style="background:'+L.color+'"><span>'+L.name+' '+L.depthCm+'</span><span>'+L.era+'・約 '+L.ageMin+'–'+L.ageMax+' 年前</span></div>';}).join('');
+ var ex=S.artifacts.filter(function(a){return a.exposed&&!a.collected;});
+ el('exposed').innerHTML=ex.length?ex.map(function(a){
+   return '<div class="art">'+a.icon+' <b>'+a.name+'</b>（'+a.material+'・'+cellLabel(a.cell)+'・'+LAYERS[a.layer].name+'）'+
+     (a.damage?' <span style="color:#f87171">損壞 '+Math.round(a.damage*100)+'%</span>':'')+
+     (a.recorded?' ✅脈絡已記錄':'')+'<br>'+
+     '<button data-act="record" data-id="'+a.id+'" '+(a.recorded?'disabled':'')+'>📝 記錄脈絡 $20</button>'+
+     '<button data-act="collect" data-id="'+a.id+'">🏛️ 收取入藏</button></div>';}).join(''):'尚無露出文物。';
+ el('museum').innerHTML=S.museum.length?S.museum.map(function(a){
+   return '<div class="art">'+a.icon+' <b>'+a.name+'</b>（'+a.material+'・'+LAYERS[a.layer].name+'）估值 '+artifactValue(a)+' 分'+
+     (a.recorded?'・脈絡:'+a.context.cell+'/'+a.context.layer:'・無脈絡')+
+     (a.dated?'<br>🔬 定年約 '+a.dated.estimate+' 年前（'+a.dated.low+'–'+a.dated.high+'）':
+       '<br><button data-act="date" data-id="'+a.id+'">🔬 放射性碳定年 $150</button>')+'</div>';}).join(''):'收藏尚空。';
+ document.querySelectorAll('[data-act]').forEach(function(b){
+   b.addEventListener('click',function(){var id=b.getAttribute('data-id'),act=b.getAttribute('data-act');
+     if(act==='record')recordContext(id);else if(act==='collect')collectArtifact(id);else if(act==='date')dateArtifact(id);});});
+ // puzzle
+ var pz=el('puzzle'),pc=el('pieces');pz.innerHTML='';pc.innerHTML='';
+ if(S.puzzle){
+   el('puzzle-info').textContent=S.puzzle.complete?'✅ 修復完成（+250 分）':'點一塊碎片，再點目標格。圖案順序提示：'+PIECE_ICONS.join(' ');
+   S.puzzle.slots.forEach(function(piece,slot){
+     var d=document.createElement('div');d.className='slot'+(piece===slot?' ok':'');
+     d.textContent=piece==null?'':PIECE_ICONS[piece];
+     d.addEventListener('click',function(){if(selectedPiece!=null){placePiece(selectedPiece,slot);selectedPiece=null;}});
+     pz.appendChild(d);});
+   S.puzzle.pieces.forEach(function(p){
+     var b=document.createElement('button');b.className='piece'+(selectedPiece===p.piece?' sel':'')+(p.placedAt!=null?' used':'');
+     b.textContent=p.icon;b.addEventListener('click',function(){selectedPiece=p.piece;render();});
+     pc.appendChild(b);});
+ }else el('puzzle-info').textContent='收取破碎陶器後在此拼回。';
+ el('log').textContent=S.log.slice(-7).join('\n');
+}
+['brush','trowel','shovel'].forEach(function(t){el('tool-'+t).addEventListener('click',function(){S.tool=t;render();});});
+el('b-start').addEventListener('click',function(){reset({seed:parseInt(el('seed').value,10)||2026});});
+el('b-end').addEventListener('click',function(){endSeason('主動結束本季');});
+reset({seed:2026});
+window.__app={state:function(){return S;},reset:reset,dig:dig,recordContext:recordContext,collectArtifact:collectArtifact,
+ dateArtifact:dateArtifact,placePiece:placePiece,startPuzzle:startPuzzle,reconstructionComplete:reconstructionComplete,
+ computeScore:computeScore,artifactValue:artifactValue,generateSite:generateSite,damageChance:damageChance,
+ simulateDamage:simulateDamage,endSeason:endSeason,LAYERS:LAYERS,TOOLS:TOOLS,COLS:COLS,ROWS:ROWS};
+})();
+</script>
+</body>
+</html>
